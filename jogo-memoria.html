@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jogo da Memória</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0a0f;
+  --surface: #13131a;
+  --border: rgba(255,255,255,0.07);
+  --accent: #c8f04a;
+  --accent2: #4af0c8;
+  --text: #f0ede4;
+  --muted: rgba(240,237,228,0.4);
+  --card-back: #1a1a26;
+  --card-border: rgba(200,240,74,0.15);
+  --matched: rgba(74,240,200,0.12);
+  --matched-border: rgba(74,240,200,0.4);
+}
+
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg); color: var(--text);
+  font-family: 'DM Mono', monospace;
+  min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 40px 20px;
+  overflow-x: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 40% at 20% 10%, rgba(200,240,74,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 80% 90%, rgba(74,240,200,0.05) 0%, transparent 60%);
+}
+
+/* HEADER */
+header {
+  text-align: center; margin-bottom: 40px; position: relative; z-index: 2;
+}
+
+.title-tag {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 14px;
+  background: rgba(200,240,74,0.08); border: 1px solid rgba(200,240,74,0.2);
+  padding: 6px 14px; border-radius: 100px;
+}
+.tag-dot { width:5px; height:5px; background:var(--accent); border-radius:50%; animation: blink 1.5s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+h1 {
+  font-family: 'Syne', sans-serif; font-weight: 800;
+  font-size: clamp(2.2rem, 6vw, 4rem);
+  letter-spacing: -0.04em; line-height: 1;
+  margin-bottom: 10px;
+}
+h1 span { color: var(--accent); }
+
+.subtitle {
+  font-size: 0.8rem; color: var(--muted); letter-spacing: 0.05em;
+}
+
+/* STATS BAR */
+.stats {
+  display: flex; gap: 12px; margin-bottom: 32px;
+  flex-wrap: wrap; justify-content: center; position: relative; z-index: 2;
+}
+
+.stat {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 14px 24px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  min-width: 100px;
+}
+.stat-val {
+  font-family: 'Syne', sans-serif; font-weight: 800;
+  font-size: 1.6rem; letter-spacing: -0.04em; color: var(--accent);
+  line-height: 1;
+}
+.stat-lbl { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+
+/* DIFFICULTY */
+.difficulty {
+  display: flex; gap: 8px; margin-bottom: 28px; position: relative; z-index: 2;
+}
+.diff-btn {
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--muted); font-family: 'DM Mono', monospace;
+  font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 8px 18px; border-radius: 100px; cursor: pointer;
+  transition: all 0.25s;
+}
+.diff-btn:hover { border-color: rgba(200,240,74,0.3); color: var(--accent); }
+.diff-btn.active {
+  background: rgba(200,240,74,0.1); border-color: rgba(200,240,74,0.4);
+  color: var(--accent);
+}
+
+/* GRID */
+.grid-wrap { position: relative; z-index: 2; }
+
+.grid {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+.grid.easy { grid-template-columns: repeat(4, 1fr); max-width: 420px; }
+.grid.medium { grid-template-columns: repeat(5, 1fr); max-width: 520px; }
+.grid.hard { grid-template-columns: repeat(6, 1fr); max-width: 600px; }
+
+/* CARD */
+.card {
+  aspect-ratio: 1;
+  cursor: pointer;
+  perspective: 600px;
+  min-width: 70px;
+}
+@media(max-width:500px){
+  .grid.easy { max-width:320px; }
+  .grid.medium { max-width:360px; gap:7px; }
+  .grid.hard { max-width:380px; gap:6px; }
+  .card { min-width: 52px; }
+}
+
+.card-inner {
+  width: 100%; height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(.4,0,.2,1);
+  border-radius: 14px;
+}
+.card.flipped .card-inner, .card.matched .card-inner {
+  transform: rotateY(180deg);
+}
+
+.card-face {
+  position: absolute; inset: 0;
+  border-radius: 14px;
+  backface-visibility: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.card-back-face {
+  background: var(--card-back);
+  border: 1px solid var(--card-border);
+  transition: border-color 0.2s;
+}
+.card:hover:not(.flipped):not(.matched) .card-back-face {
+  border-color: rgba(200,240,74,0.35);
+}
+.card-back-face::after {
+  content: '?';
+  font-family: 'Syne', sans-serif; font-weight: 800;
+  font-size: 1.4rem; color: rgba(200,240,74,0.3);
+}
+
+.card-front-face {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.1);
+  transform: rotateY(180deg);
+  font-size: 2rem;
+  flex-direction: column; gap: 4px;
+}
+
+.card.matched .card-front-face {
+  background: var(--matched);
+  border-color: var(--matched-border);
+  box-shadow: 0 0 20px rgba(74,240,200,0.15);
+}
+
+.card.wrong .card-inner {
+  animation: shake 0.4s ease;
+}
+@keyframes shake {
+  0%,100%{transform:rotateY(180deg) translateX(0)}
+  25%{transform:rotateY(180deg) translateX(-6px)}
+  75%{transform:rotateY(180deg) translateX(6px)}
+}
+
+.card.pop .card-inner {
+  animation: pop 0.35s cubic-bezier(.4,0,.2,1);
+}
+@keyframes pop {
+  0%{transform:rotateY(180deg) scale(1)}
+  50%{transform:rotateY(180deg) scale(1.12)}
+  100%{transform:rotateY(180deg) scale(1)}
+}
+
+/* BUTTONS */
+.btn-row { display:flex; gap:10px; justify-content:center; }
+
+.btn {
+  font-family: 'DM Mono', monospace; font-size: 0.8rem;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 12px 28px; border-radius: 100px; cursor: pointer;
+  border: 1px solid; transition: all 0.25s;
+}
+.btn-primary {
+  background: var(--accent); color: var(--bg);
+  border-color: var(--accent); font-weight: 500;
+}
+.btn-primary:hover { box-shadow: 0 0 28px rgba(200,240,74,0.4); transform: translateY(-1px); }
+.btn-outline {
+  background: transparent; color: var(--muted);
+  border-color: var(--border);
+}
+.btn-outline:hover { border-color: rgba(200,240,74,0.3); color: var(--accent); }
+
+/* WIN SCREEN */
+.win-screen {
+  display: none; position: fixed; inset: 0; z-index: 100;
+  background: rgba(10,10,15,0.92); backdrop-filter: blur(16px);
+  align-items: center; justify-content: center; flex-direction: column;
+  gap: 20px; text-align: center; padding: 24px;
+}
+.win-screen.show { display: flex; animation: fadeIn 0.4s ease; }
+@keyframes fadeIn { from{opacity:0;transform:scale(0.96)} to{opacity:1;transform:scale(1)} }
+
+.win-emoji { font-size: 4rem; animation: bounce 0.6s ease infinite alternate; }
+@keyframes bounce { from{transform:translateY(0)} to{transform:translateY(-12px)} }
+
+.win-title {
+  font-family: 'Syne', sans-serif; font-weight: 800;
+  font-size: clamp(2rem,5vw,3.5rem); letter-spacing:-0.04em;
+}
+.win-title span { color: var(--accent); }
+.win-sub { color: var(--muted); font-size: 0.85rem; }
+.win-stats {
+  display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+  margin: 8px 0;
+}
+.win-stat {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px 22px; text-align: center;
+}
+.win-stat-val { font-family:'Syne',sans-serif; font-weight:800; font-size:1.8rem; color:var(--accent2); }
+.win-stat-lbl { font-size:0.65rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; }
+
+/* COMBO */
+.combo-toast {
+  position: fixed; top: 30px; left: 50%; transform: translateX(-50%) translateY(-80px);
+  background: var(--accent); color: var(--bg);
+  font-family: 'Syne', sans-serif; font-weight: 800;
+  font-size: 1rem; padding: 10px 24px; border-radius: 100px;
+  z-index: 200; transition: transform 0.4s cubic-bezier(.4,0,.2,1), opacity 0.4s;
+  opacity: 0; pointer-events: none; white-space: nowrap;
+}
+.combo-toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="combo-toast" id="comboToast"></div>
+
+<header>
+  <div class="title-tag"><div class="tag-dot"></div> JavaScript Game</div>
+  <h1>Jogo da <span>Memória</span></h1>
+  <p class="subtitle">Encontre todos os pares antes do tempo acabar</p>
+</header>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-val" id="statTime">00:00</div>
+    <div class="stat-lbl">Tempo</div>
+  </div>
+  <div class="stat">
+    <div class="stat-val" id="statMoves">0</div>
+    <div class="stat-lbl">Jogadas</div>
+  </div>
+  <div class="stat">
+    <div class="stat-val" id="statPairs">0</div>
+    <div class="stat-lbl">Pares</div>
+  </div>
+  <div class="stat">
+    <div class="stat-val" id="statCombo">x1</div>
+    <div class="stat-lbl">Combo</div>
+  </div>
+</div>
+
+<div class="difficulty">
+  <button class="diff-btn active" onclick="setDifficulty('easy',this)">Fácil</button>
+  <button class="diff-btn" onclick="setDifficulty('medium',this)">Médio</button>
+  <button class="diff-btn" onclick="setDifficulty('hard',this)">Difícil</button>
+</div>
+
+<div class="grid-wrap">
+  <div class="grid easy" id="grid"></div>
+</div>
+
+<div class="btn-row">
+  <button class="btn btn-primary" onclick="startGame()">↺ Reiniciar</button>
+  <button class="btn btn-outline" onclick="showHint()">💡 Dica</button>
+</div>
+
+<!-- WIN -->
+<div class="win-screen" id="winScreen">
+  <div class="win-emoji">🎉</div>
+  <div class="win-title">Você <span>venceu!</span></div>
+  <p class="win-sub">Todos os pares foram encontrados!</p>
+  <div class="win-stats">
+    <div class="win-stat">
+      <div class="win-stat-val" id="winTime">—</div>
+      <div class="win-stat-lbl">Tempo</div>
+    </div>
+    <div class="win-stat">
+      <div class="win-stat-val" id="winMoves">—</div>
+      <div class="win-stat-lbl">Jogadas</div>
+    </div>
+    <div class="win-stat">
+      <div class="win-stat-val" id="winScore">—</div>
+      <div class="win-stat-lbl">Pontuação</div>
+    </div>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="restartFromWin()">Jogar de novo</button>
+  </div>
+</div>
+
+<script>
+const EMOJIS = {
+  easy:   ['🍕','🎸','🚀','🦊','🌵','🎯','🎨','🐬'],
+  medium: ['🍕','🎸','🚀','🦊','🌵','🎯','🎨','🐬','🦋','🍄'],
+  hard:   ['🍕','🎸','🚀','🦊','🌵','🎯','🎨','🐬','🦋','🍄','🎺','🌙']
+};
+
+let difficulty = 'easy';
+let cards = [], flipped = [], matched = 0, moves = 0, combo = 0;
+let timer = null, seconds = 0, locked = false, started = false;
+
+function setDifficulty(d, btn) {
+  difficulty = d;
+  document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const grid = document.getElementById('grid');
+  grid.className = 'grid ' + d;
+  startGame();
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startGame() {
+  clearInterval(timer);
+  seconds = 0; moves = 0; matched = 0; combo = 0; locked = false; started = false;
+  flipped = [];
+  updateStats();
+  document.getElementById('winScreen').classList.remove('show');
+
+  const emojis = shuffle([...EMOJIS[difficulty], ...EMOJIS[difficulty]]);
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  cards = [];
+
+  emojis.forEach((emoji, i) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.emoji = emoji;
+    card.dataset.index = i;
+    card.innerHTML = `
+      <div class="card-inner">
+        <div class="card-face card-back-face"></div>
+        <div class="card-face card-front-face">${emoji}</div>
+      </div>`;
+    card.addEventListener('click', () => flipCard(card));
+    grid.appendChild(card);
+    cards.push(card);
+  });
+}
+
+function flipCard(card) {
+  if (locked || card.classList.contains('flipped') || card.classList.contains('matched')) return;
+  if (!started) { started = true; startTimer(); }
+
+  card.classList.add('flipped');
+  flipped.push(card);
+
+  if (flipped.length === 2) {
+    locked = true;
+    moves++;
+    document.getElementById('statMoves').textContent = moves;
+    checkMatch();
+  }
+}
+
+function checkMatch() {
+  const [a, b] = flipped;
+  if (a.dataset.emoji === b.dataset.emoji) {
+    combo++;
+    matched++;
+    setTimeout(() => {
+      a.classList.add('matched', 'pop');
+      b.classList.add('matched', 'pop');
+      flipped = [];
+      locked = false;
+      document.getElementById('statPairs').textContent = matched;
+      document.getElementById('statCombo').textContent = 'x' + combo;
+      if (combo >= 2) showCombo(combo);
+      if (matched === EMOJIS[difficulty].length) setTimeout(showWin, 400);
+    }, 300);
+  } else {
+    combo = 0;
+    document.getElementById('statCombo').textContent = 'x1';
+    setTimeout(() => {
+      a.classList.add('wrong'); b.classList.add('wrong');
+      setTimeout(() => {
+        a.classList.remove('flipped', 'wrong');
+        b.classList.remove('flipped', 'wrong');
+        flipped = []; locked = false;
+      }, 400);
+    }, 600);
+  }
+}
+
+function startTimer() {
+  timer = setInterval(() => {
+    seconds++;
+    const m = String(Math.floor(seconds / 60)).padStart(2,'0');
+    const s = String(seconds % 60).padStart(2,'0');
+    document.getElementById('statTime').textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+function showWin() {
+  clearInterval(timer);
+  const m = String(Math.floor(seconds/60)).padStart(2,'0');
+  const s = String(seconds%60).padStart(2,'0');
+  const score = Math.max(0, Math.round(10000 - moves * 80 - seconds * 10));
+  document.getElementById('winTime').textContent = `${m}:${s}`;
+  document.getElementById('winMoves').textContent = moves;
+  document.getElementById('winScore').textContent = score;
+  document.getElementById('winScreen').classList.add('show');
+}
+
+function restartFromWin() {
+  document.getElementById('winScreen').classList.remove('show');
+  startGame();
+}
+
+function showHint() {
+  if (locked || matched === EMOJIS[difficulty].length) return;
+  const unmatched = cards.filter(c => !c.classList.contains('matched') && !c.classList.contains('flipped'));
+  unmatched.forEach(c => { c.classList.add('flipped'); });
+  setTimeout(() => {
+    unmatched.forEach(c => { if (!c.classList.contains('matched')) c.classList.remove('flipped'); });
+  }, 800);
+}
+
+function showCombo(n) {
+  const t = document.getElementById('comboToast');
+  const msgs = ['', '', '🔥 Combo x', '⚡ Incrível x', '💥 Fantástico x', '🌟 LENDÁRIO x'];
+  t.textContent = (msgs[Math.min(n, msgs.length-1)] || '🌟 LENDÁRIO x') + n;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1500);
+}
+
+function updateStats() {
+  document.getElementById('statTime').textContent = '00:00';
+  document.getElementById('statMoves').textContent = '0';
+  document.getElementById('statPairs').textContent = '0';
+  document.getElementById('statCombo').textContent = 'x1';
+}
+
+startGame();
+</script>
+</body>
+</html>
